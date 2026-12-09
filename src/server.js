@@ -188,7 +188,14 @@ let target = null
 
 const actionsPath = path.join(here, 'dopame-actions.js')
 
-const server = createServer((req, res) => {
+// Wait (up to capMs) for Django instead of answering a page load with a static "starting" page that never retries.
+async function waitReady(capMs = 120000) {
+  const until = Date.now() + capMs
+  while ((!ready || !target) && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 200))
+  return ready && target
+}
+
+const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://localhost')
   if (url.pathname === '/dopame/ready') {
     res.writeHead(ready ? 200 : 503, { 'content-type': 'application/json' })
@@ -205,7 +212,7 @@ const server = createServer((req, res) => {
     createReadStream(actionsPath).pipe(res)
     return
   }
-  if (!ready || !target) {
+  if ((!ready || !target) && !(await waitReady())) {
     res.writeHead(503, { 'content-type': 'text/html; charset=utf-8' })
     res.end('<!doctype html><title>Linkding</title><p role="status">Linkding is starting.</p>')
     return
